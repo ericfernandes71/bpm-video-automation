@@ -1,0 +1,62 @@
+═══════════════════════════════════════════════════════════════
+   HOW TO RUN BPM VIDEO AUTOMATION
+═══════════════════════════════════════════════════════════════
+
+YOU NEED TO RUN 2 THINGS:
+
+┌─────────────────────────────────────────────────────────────┐
+│  STEP 1: Start Backend Server                               │
+├─────────────────────────────────────────────────────────────┤
+│  Double-click:  start_backend.bat                           │
+│                                                              │
+│  OR manually:                                                │
+│    cd backend                                               │
+│    python main.py                                           │
+│                                                              │
+│  ✅ Wait until you see:                                     │
+│     "INFO: Uvicorn running on http://0.0.0.0:8000"         │
+│                                                              │
+│  ⚠️ KEEP THIS WINDOW OPEN!                                  │
+└─────────────────────────────────────────────────────────────┘
+
+┌─────────────────────────────────────────────────────────────┐
+│  STEP 2: Start Frontend (Web App)                           │
+├─────────────────────────────────────────────────────────────┤
+│  Open a NEW terminal/PowerShell window, then:               │
+│                                                              │
+│  Double-click:  start_frontend.bat                          │
+│                                                              │
+│  OR manually:                                                │
+│    cd frontend                                              │
+│    npm start                                                │
+│                                                              │
+│  ✅ Browser should automatically open to:                   │
+│     http://localhost:3000                                   │
+│                                                              │
+│  ⚠️ KEEP THIS WINDOW OPEN TOO!                              │
+└─────────────────────────────────────────────────────────────┘
+
+═══════════════════════════════════════════════════════════════
+   QUICK START (Copy & Paste)
+═══════════════════════════════════════════════════════════════
+
+TERMINAL 1 (Backend):
+  cd backend
+  python main.py
+
+TERMINAL 2 (Frontend):
+  cd frontend
+  npm start
+
+═══════════════════════════════════════════════════════════════
+   THEN WHAT?
+═══════════════════════════════════════════════════════════════
+
+1. Browser opens to http://localhost:3000
+2. Upload your MP4 video files
+3. Set BPM, duration, number of clips
+4. Click "Generate Video"
+5. Download your clips!
+
+═══════════════════════════════════════════════════════════════
+

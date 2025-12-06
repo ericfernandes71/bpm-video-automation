@@ -1,0 +1,58 @@
+═══════════════════════════════════════════════════════════════
+   TESTING CHECKLIST - BPM VIDEO AUTOMATION
+═══════════════════════════════════════════════════════════════
+
+✅ BACKEND STATUS: Running (Port 8000)
+
+📋 TESTING STEPS:
+
+1. START FRONTEND
+   └─ Double-click: start_frontend.bat
+   └─ OR: cd frontend && npm start
+   └─ Browser should open to http://localhost:3000
+
+2. UPLOAD VIDEOS
+   └─ Click upload area
+   └─ Select 2-3 MP4 files
+   └─ Verify thumbnails appear in grid
+
+3. CONFIGURE SETTINGS
+   └─ BPM: 120
+   └─ Duration Per Clip: 10 seconds
+   └─ Number of Clips to Generate: 5
+   └─ Aspect Ratio: 9:16
+   └─ (Optional) Enable effects
+
+4. GENERATE CLIPS
+   └─ Click "Generate Video from X Sources"
+   └─ Watch progress bar (should move 0% → 100%)
+   └─ Check backend terminal for detailed logs
+
+5. VERIFY RESULTS
+   └─ See "Your 5 Generated Clips are Ready!"
+   └─ See 5 clip cards with thumbnails
+   └─ Click thumbnails to play
+   └─ Click "Download Clip X" buttons
+   └─ Verify downloaded files are ~10 seconds each
+
+═══════════════════════════════════════════════════════════════
+   WHAT TO CHECK IN BACKEND TERMINAL:
+═══════════════════════════════════════════════════════════════
+
+You should see logs like:
+  ============================================================
+  CLIP GENERATION STARTED
+  ============================================================
+  Number of clips to generate: 5
+  Duration per clip: 10.00 seconds
+  
+  [Clip 1/5]
+    📹 Source video: 'video1.mp4'
+    ⏱️  Target duration: 10.00 seconds
+    ✂️  Extracted 300 frames (10.00s) from random position
+    ✅ Clip 1 complete: 10.00s
+
+═══════════════════════════════════════════════════════════════
+
+Ready to test! Start the frontend and follow the steps above.
+
