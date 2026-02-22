@@ -1,13 +1,17 @@
 import React, { useRef } from 'react';
 import VideoThumbnail from './VideoThumbnail';
 
-function VideoUploader({ onUpload, uploadedFiles = [], onRemoveFile }) {
+function VideoUploader({ onUpload, uploadedFiles = [], onRemoveFile, uploading = false }) {
   const fileInputRef = useRef(null);
 
+  const allowedExtensions = ['.mp4', '.mov', '.avi', '.mkv', '.webm', '.wmv', '.flv', '.m4v', '.3gp'];
+  const isVideo = (file) => {
+    const ext = file.name.toLowerCase().slice(file.name.lastIndexOf('.'));
+    return allowedExtensions.includes(ext);
+  };
+
   const handleFileChange = (e) => {
-    const files = Array.from(e.target.files).filter(file => 
-      file.type === 'video/mp4' || file.name.toLowerCase().endsWith('.mp4')
-    );
+    const files = Array.from(e.target.files).filter(isVideo);
     
     if (files.length > 0) {
       onUpload(files);
@@ -21,9 +25,7 @@ function VideoUploader({ onUpload, uploadedFiles = [], onRemoveFile }) {
 
   const handleDrop = (e) => {
     e.preventDefault();
-    const files = Array.from(e.dataTransfer.files).filter(file => 
-      file.type === 'video/mp4' || file.name.toLowerCase().endsWith('.mp4')
-    );
+    const files = Array.from(e.dataTransfer.files).filter(isVideo);
     
     if (files.length > 0) {
       onUpload(files);
@@ -48,14 +50,25 @@ function VideoUploader({ onUpload, uploadedFiles = [], onRemoveFile }) {
       <div
         onDrop={handleDrop}
         onDragOver={handleDragOver}
-        className="border-2 border-dashed border-gray-600 rounded-lg p-8 text-center hover:border-blue-500 transition-colors cursor-pointer bg-gray-900/50"
-        onClick={() => fileInputRef.current?.click()}
+        className={`relative border-2 border-dashed rounded-lg p-8 text-center transition-colors cursor-pointer bg-gray-900/50 ${
+          uploading ? 'border-blue-500 cursor-wait' : 'border-gray-600 hover:border-blue-500'
+        }`}
+        onClick={() => !uploading && fileInputRef.current?.click()}
       >
+        {uploading && (
+          <div className="absolute inset-0 flex flex-col items-center justify-center bg-gray-900/90 rounded-lg z-10">
+            <svg className="animate-spin h-12 w-12 text-blue-400 mb-3" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+              <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+              <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z" />
+            </svg>
+            <p className="text-blue-300 font-medium">Uploading videos...</p>
+          </div>
+        )}
         <input
           ref={fileInputRef}
           type="file"
           multiple
-          accept=".mp4,video/mp4"
+          accept=".mp4,.mov,.avi,.mkv,.webm,.wmv,.flv,.m4v,.3gp,video/mp4,video/quicktime,video/x-msvideo,video/x-matroska,video/webm,video/x-ms-wmv,video/x-flv,video/x-m4v,video/3gpp"
           onChange={handleFileChange}
           className="hidden"
         />
@@ -78,7 +91,7 @@ function VideoUploader({ onUpload, uploadedFiles = [], onRemoveFile }) {
           Click to upload or drag and drop
         </p>
         <p className="text-sm text-gray-400">
-          MP4 files only • Select multiple files to combine them
+          MP4, MOV, AVI, MKV, WebM & more • Select multiple files to combine them
         </p>
       </div>
 

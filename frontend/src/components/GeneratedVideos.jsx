@@ -50,7 +50,7 @@ function GeneratedVideoItem({ videoUrl, index, total }) {
     <div className="bg-gray-700 rounded-lg overflow-hidden border border-gray-600">
       <div className="p-4">
         <h3 className="text-lg font-semibold text-white mb-3">
-          Clip {index + 1} of {total}
+          Video {index + 1} of {total}
         </h3>
         
         {/* Hidden video and canvas for thumbnail */}
@@ -106,7 +106,7 @@ function GeneratedVideoItem({ videoUrl, index, total }) {
           onClick={handleDownload}
           className="w-full bg-gradient-to-r from-green-600 to-emerald-600 hover:from-green-700 hover:to-emerald-700 text-white font-bold py-2 px-4 rounded-lg transition-all duration-200"
         >
-          Download Clip {index + 1}
+          Download Video {index + 1}
         </button>
       </div>
     </div>
@@ -122,7 +122,7 @@ function GeneratedVideos({ videoUrls, onReset }) {
     <div>
       <div className="flex items-center justify-between mb-6">
         <h2 className="text-2xl font-semibold">
-          Your {videoUrls.length} Generated Clip{videoUrls.length !== 1 ? 's' : ''} {videoUrls.length !== 1 ? 'are' : 'is'} Ready! 🎉
+          Your {videoUrls.length} Video{videoUrls.length !== 1 ? 's' : ''} {videoUrls.length !== 1 ? 'are' : 'is'} Ready! 🎉
         </h2>
         <button
           onClick={onReset}

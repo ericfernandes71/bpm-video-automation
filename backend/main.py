@@ -1,4 +1,5 @@
-from fastapi import FastAPI, File, UploadFile, Form, HTTPException
+from fastapi import FastAPI, File, UploadFile, Form, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
 from fastapi.responses import StreamingResponse, FileResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -31,10 +32,38 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="BPM Video Automation", lifespan=lifespan)
 
+
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    """Log 4xx errors for troubleshooting"""
+    if 400 <= exc.status_code < 500:
+        print(f"\n{'='*60}")
+        print(f"HTTP {exc.status_code} ERROR")
+        print(f"{'='*60}")
+        print(f"Path: {request.method} {request.url.path}")
+        print(f"Detail: {exc.detail}")
+        print(f"{'='*60}\n")
+    return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_exception_handler(request: Request, exc: RequestValidationError):
+    """Log 422 validation errors for troubleshooting"""
+    errors = exc.errors()
+    print(f"\n{'='*60}")
+    print(f"HTTP 422 VALIDATION ERROR")
+    print(f"{'='*60}")
+    print(f"Path: {request.method} {request.url.path}")
+    for err in errors:
+        print(f"  - {err.get('loc', [])}: {err.get('msg', '')}")
+    print(f"{'='*60}\n")
+    return JSONResponse(status_code=422, content={"detail": errors})
+
+
 # CORS middleware
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://localhost:3000"],
+    allow_origins=["http://localhost:3000", "file://"],  # Allow both web and Electron
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -46,6 +75,9 @@ TEMP_DIR.mkdir(exist_ok=True)
 
 # Processing status storage (in-memory for simplicity)
 processing_status = {}
+
+# Supported video extensions (OpenCV can read these)
+ALLOWED_VIDEO_EXTENSIONS = {'.mp4', '.mov', '.avi', '.mkv', '.webm', '.wmv', '.flv', '.m4v', '.3gp'}
 
 
 def get_video_info(video_path: str):
@@ -199,36 +231,29 @@ async def process_video_async(
     random_order: bool,
     job_id: str
 ):
-    """Generate ONE combined video from random segments - matching working script approach"""
+    """Generate ONE combined video from random segments"""
     try:
-        # ALWAYS use BPM to determine clip duration (one beat per clip)
         beat_length = 60.0 / bpm
-        
-        # Calculate number of clips if not provided
         if number_of_clips is None or number_of_clips <= 0:
             number_of_clips = int(total_duration / beat_length) if total_duration >= beat_length else 1
         else:
             number_of_clips = int(number_of_clips)
-        
         clip_duration = beat_length
-        
         if number_of_clips == 0:
             raise ValueError("Number of clips must be greater than 0")
         
         processing_status[job_id] = {
-            "progress": 0, 
-            "status": "processing", 
+            "progress": 0,
+            "status": "processing",
             "error": None,
             "output_paths": [],
             "total_clips": number_of_clips,
             "completed_clips": 0
         }
         
-        # Filter out non-existent videos
         available_videos = [v for v in video_paths if os.path.exists(v)]
         if not available_videos:
             raise ValueError("No valid video files found")
-        
         if random_order:
             random.shuffle(available_videos)
         
@@ -239,77 +264,47 @@ async def process_video_async(
         print(f"BPM: {bpm} → Beat length: {clip_duration:.2f}s per clip")
         print(f"{'='*60}\n")
         
-        # Collect ALL frames first (matching working script approach)
         all_frames = []
-        fps_final = 30  # default fallback
+        fps_final = 30
         
-        # Generate segments
         for i in range(number_of_clips):
-            # Select random video
             vid = random.choice(available_videos)
-            
-            # Extract random clip - returns frames and fps
             frames, fps = extract_random_clip(vid, clip_duration)
-            
             if fps > 0:
                 fps_final = fps
-            
             if frames:
-                # Process each frame (apply effects and resize)
                 for frame in frames:
                     processed_frame = frame.copy()
-                    
                     if enable_rotation and random.random() < 0.3:
                         processed_frame = apply_rotation_effect(processed_frame, max_rotation=2)
-                    
                     if enable_zoom and random.random() < 0.4:
                         processed_frame = apply_zoom_effect(processed_frame, zoom_factor=1.05 + random.random() * 0.1)
-                    
                     if enable_shake and random.random() < 0.5:
                         processed_frame = apply_shake_effect(processed_frame, shake_intensity=3)
-                    
-                    # Resize frame
                     resized_frame = resize_frame(processed_frame, target_width, target_height)
                     all_frames.append(resized_frame)
             
-            # Update progress
-            completed = i + 1
-            processing_status[job_id]["completed_clips"] = completed
-            progress = int((completed / number_of_clips) * 100)
+            processing_status[job_id]["completed_clips"] = i + 1
+            progress = int(((i + 1) / number_of_clips) * 100)
             processing_status[job_id]["progress"] = min(progress, 99)
-            
             print(f"Clip {i+1}/{number_of_clips} done → {os.path.basename(vid)}")
         
-        # Write all frames at once (matching working script)
         output_path = TEMP_DIR / f"{job_id}_combined.mp4"
         fourcc = cv2.VideoWriter_fourcc(*'mp4v')
         writer = cv2.VideoWriter(str(output_path), fourcc, fps_final, (target_width, target_height))
-        
         if not writer.isOpened():
             raise ValueError(f"Failed to open video writer for {output_path}")
-        
         for frame in all_frames:
             writer.write(frame)
-        
         writer.release()
         
-        # Verify output file
         if not output_path.exists() or output_path.stat().st_size == 0:
             raise ValueError("Failed to create output video file")
-        
-        file_size = output_path.stat().st_size
         
         processing_status[job_id]["progress"] = 100
         processing_status[job_id]["status"] = "completed"
         processing_status[job_id]["output_paths"] = [str(output_path)]
-        
-        print(f"\n{'='*60}")
-        print(f"✅ Saved: {output_path}")
-        print(f"Size: {file_size / 1024 / 1024:.2f} MB")
-        print(f"Total frames: {len(all_frames)}")
-        print(f"FPS: {fps_final}")
-        print(f"{'='*60}\n")
-        
+        print(f"\n✅ Saved: {output_path} ({output_path.stat().st_size / 1024 / 1024:.2f} MB)\n")
         return [str(output_path)]
         
     except Exception as e:
@@ -344,8 +339,9 @@ async def upload_videos(files: List[UploadFile] = File(...)):
             errors.append(error_msg)
             continue
             
-        if not file.filename.lower().endswith('.mp4'):
-            error_msg = f"{file.filename} is not an MP4 file"
+        ext = os.path.splitext(file.filename)[1].lower()
+        if ext not in ALLOWED_VIDEO_EXTENSIONS:
+            error_msg = f"{file.filename} is not a supported video file (use MP4, MOV, AVI, MKV, WebM, WMV, FLV, M4V, 3GP)"
             print(f"Warning: {error_msg}")
             errors.append(error_msg)
             continue
@@ -394,7 +390,7 @@ async def upload_videos(files: List[UploadFile] = File(...)):
     print(f"Upload complete: {len(uploaded_paths)}/{len(files)} files uploaded successfully")
     
     if not uploaded_paths:
-        error_detail = "No valid MP4 files uploaded"
+        error_detail = "No valid video files uploaded"
         if errors:
             error_detail += f". Errors: {'; '.join(errors[:3])}"
         raise HTTPException(status_code=400, detail=error_detail)
@@ -407,6 +403,7 @@ async def process_video(
     bpm: float = Form(...),
     total_duration: float = Form(...),
     number_of_clips: Optional[int] = Form(default=None),
+    number_of_videos: int = Form(default=1),
     target_width: int = Form(...),
     target_height: int = Form(...),
     video_paths: str = Form(...),  # JSON string of paths

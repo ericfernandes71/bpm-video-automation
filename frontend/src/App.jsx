@@ -3,7 +3,23 @@ import VideoUploader from './components/VideoUploader';
 import Controls from './components/Controls';
 import ProgressDisplay from './components/ProgressDisplay';
 import GeneratedVideos from './components/GeneratedVideos';
-import { uploadVideos, processVideo, getStatus, downloadVideo, checkBackendConnection } from './services/api';
+import { uploadVideos, processVideo, getStatus, checkBackendConnection } from './services/api';
+
+// Helper to build troubleshooting details from axios error
+function getErrorDetails(err, context) {
+  if (!err?.response) return null;
+  const { status, statusText, data } = err.response;
+  const config = err.config || err.response.config;
+  const url = config ? `${config.baseURL || ''}${config.url || ''}` : '—';
+  return {
+    context,
+    statusCode: status,
+    statusText,
+    url: url || '—',
+    method: config?.method?.toUpperCase?.() || '—',
+    responseData: data,
+  };
+}
 
 // Helper function to extract error message from FastAPI error responses
 function extractErrorMessage(error) {
@@ -56,14 +72,58 @@ function extractErrorMessage(error) {
   return 'An error occurred. Please try again.';
 }
 
+function ErrorDisplay({ message, details, onDismiss }) {
+  const [showDetails, setShowDetails] = useState(false);
+  return (
+    <div className="bg-red-900/50 border border-red-500 rounded-lg p-4 mb-6">
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex-1 min-w-0">
+          <p className="text-red-200 font-medium">{message}</p>
+          {details && (
+            <div className="mt-3">
+              <button
+                type="button"
+                onClick={() => setShowDetails(!showDetails)}
+                className="text-sm text-red-300 hover:text-red-200 underline focus:outline-none"
+              >
+                {showDetails ? 'Hide troubleshooting details' : 'Show troubleshooting details'}
+              </button>
+              {showDetails && (
+                <div className="mt-3 p-3 bg-gray-900/80 rounded text-sm font-mono text-gray-300 overflow-x-auto">
+                  <p><span className="text-gray-500">Step:</span> {details.context}</p>
+                  <p><span className="text-gray-500">HTTP Status:</span> {details.statusCode} {details.statusText || ''}</p>
+                  <p><span className="text-gray-500">Request:</span> {details.method} {details.url || '—'}</p>
+                  <p className="mt-2"><span className="text-gray-500">Response:</span></p>
+                  <pre className="mt-1 p-2 bg-black/40 rounded overflow-x-auto text-xs">
+                    {JSON.stringify(details.responseData, null, 2)}
+                  </pre>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={onDismiss}
+          className="text-red-400 hover:text-red-300 text-sm shrink-0"
+          aria-label="Dismiss"
+        >
+          ✕
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function App() {
   const [uploadedFiles, setUploadedFiles] = useState([]);
   const [videoPaths, setVideoPaths] = useState([]);
   const [processing, setProcessing] = useState(false);
-  const [jobId, setJobId] = useState(null);
+  const [uploading, setUploading] = useState(false);
   const [progress, setProgress] = useState(0);
   const [status, setStatus] = useState('idle'); // idle, processing, completed, error
   const [error, setError] = useState(null);
+  const [errorDetails, setErrorDetails] = useState(null); // { context, statusCode, responseData, url }
   const [downloadUrls, setDownloadUrls] = useState([]);
   const [completedClips, setCompletedClips] = useState(0);
   const [totalClips, setTotalClips] = useState(0);
@@ -75,10 +135,12 @@ function App() {
       try {
         await checkBackendConnection();
         setBackendConnected(true);
-        setError(null);
+        // Only clear error if it was the "backend not running" message (so we don't wipe 400/422 troubleshooting)
+        setError(prev => prev === 'Backend is not running. Please start the backend server on http://localhost:8000' ? null : prev);
       } catch (err) {
         setBackendConnected(false);
         setError('Backend is not running. Please start the backend server on http://localhost:8000');
+        setErrorDetails(null);
       }
     };
     checkConnection();
@@ -101,9 +163,12 @@ function App() {
   const handleFileUpload = async (files) => {
     try {
       setError(null);
-      
+      setErrorDetails(null);
+      setUploading(true);
+
       if (!files || files.length === 0) {
         setError('Please select at least one video file');
+        setUploading(false);
         return;
       }
 
@@ -111,19 +176,26 @@ function App() {
       const filesArray = Array.isArray(files) ? files : Array.from(files);
       console.log(`Uploading ${filesArray.length} file(s)...`);
 
+      const allowedExtensions = ['.mp4', '.mov', '.avi', '.mkv', '.webm', '.wmv', '.flv', '.m4v', '.3gp'];
+      const isVideo = (file) => {
+        const ext = file.name.toLowerCase().slice(file.name.lastIndexOf('.'));
+        return allowedExtensions.includes(ext);
+      };
+
       const formData = new FormData();
       filesArray.forEach((file, index) => {
-        if (file.type === 'video/mp4' || file.name.toLowerCase().endsWith('.mp4')) {
+        if (isVideo(file)) {
           formData.append('files', file);
           console.log(`Added file ${index + 1}: ${file.name} (${file.size} bytes)`);
         } else {
-          console.warn(`Skipping non-MP4 file: ${file.name}`);
+          console.warn(`Skipping unsupported file: ${file.name}`);
         }
       });
 
       const filesToUpload = formData.getAll('files');
       if (filesToUpload.length === 0) {
-        setError('Please upload valid MP4 video files');
+        setError('Please upload valid video files (MP4, MOV, AVI, MKV, WebM, WMV, FLV, M4V, 3GP)');
+        setUploading(false);
         return;
       }
 
@@ -159,11 +231,14 @@ function App() {
       }
     } catch (err) {
       console.error('Upload error:', err);
+      setErrorDetails(getErrorDetails(err, 'Upload'));
       if (err.message && err.message.includes('Cannot connect')) {
         setBackendConnected(false);
       }
       const errorMessage = extractErrorMessage(err) || 'Failed to upload videos. Make sure the backend is running on http://localhost:8000';
       setError(errorMessage);
+    } finally {
+      setUploading(false);
     }
   };
 
@@ -177,6 +252,7 @@ function App() {
 
     try {
       setError(null);
+      setErrorDetails(null);
       setProcessing(true);
       setStatus('processing');
       setProgress(0);
@@ -224,7 +300,6 @@ function App() {
       });
 
       const newJobId = response.data.job_id;
-      setJobId(newJobId);
 
       // Poll for status
       const pollInterval = setInterval(async () => {
@@ -248,12 +323,9 @@ function App() {
             clearInterval(pollInterval);
             setProcessing(false);
             
-            // Build download URL for the combined video (single video output)
             const outputPaths = jobStatus.output_paths || [];
             if (outputPaths.length > 0) {
-              // Single combined video - use index 0
-              const url = `http://localhost:8000/download/${newJobId}/0`;
-              setDownloadUrls([url]);
+              setDownloadUrls([`http://localhost:8000/download/${newJobId}/0`]);
             }
             setProgress(100);
           } else if (jobStatus.status === 'error') {
@@ -266,6 +338,7 @@ function App() {
         } catch (err) {
           clearInterval(pollInterval);
           setProcessing(false);
+          setErrorDetails(getErrorDetails(err, 'Status check'));
           setError(extractErrorMessage(err) || 'Failed to check status');
           setStatus('error');
         }
@@ -273,16 +346,17 @@ function App() {
     } catch (err) {
       setProcessing(false);
       setStatus('error');
+      setErrorDetails(getErrorDetails(err, 'Process video'));
       setError(extractErrorMessage(err) || 'Failed to process video');
     }
   };
 
   const handleReset = () => {
       setProcessing(false);
-      setJobId(null);
       setProgress(0);
       setStatus('idle');
       setError(null);
+      setErrorDetails(null);
       setDownloadUrls([]);
       setCompletedClips(0);
       setTotalClips(0);
@@ -322,6 +396,7 @@ function App() {
             <VideoUploader 
               onUpload={handleFileUpload} 
               uploadedFiles={uploadedFiles}
+              uploading={uploading}
               onRemoveFile={(fileToRemove) => {
                 const index = uploadedFiles.indexOf(fileToRemove);
                 const newFiles = uploadedFiles.filter(f => f !== fileToRemove);
@@ -337,9 +412,11 @@ function App() {
           </div>
 
           {error && (
-            <div className="bg-red-900/50 border border-red-500 rounded-lg p-4 mb-6">
-              <p className="text-red-200">{typeof error === 'string' ? error : extractErrorMessage(error)}</p>
-            </div>
+            <ErrorDisplay
+              message={typeof error === 'string' ? error : extractErrorMessage(error)}
+              details={errorDetails}
+              onDismiss={() => { setError(null); setErrorDetails(null); }}
+            />
           )}
 
           <div className="bg-gray-800 rounded-lg shadow-2xl p-6 mb-6">
